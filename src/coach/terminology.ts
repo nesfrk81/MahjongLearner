@@ -169,10 +169,38 @@ const YAKU_EXPLAINED: Record<string, string> = {
   tanyao:
     'All simples / tanyao (タンヤオ) — every tile in your winning hand is a number tile from 2 through 8. No 1s, 9s, winds, or dragons.',
   pinfu:
-    'Pinfu (平和) — your closed hand is made of sequences only (like 2-3-4), with a simple non-scoring pair.',
-  'yakuhai-5z': 'Dragon set — you have a triplet of white dragons.',
-  'yakuhai-6z': 'Dragon set — you have a triplet of green dragons.',
-  'yakuhai-7z': 'Dragon set — you have a triplet of red dragons.',
+    'Pinfu (平和) — your closed hand is made of sequences only (like 2-3-4), with a simple non-scoring pair and a two-sided wait.',
+  iipeikou:
+    'Iipeikou (一盃口) — two identical sequences in the same suit (e.g. 2-3-4 and 2-3-4). Closed hands only.',
+  ryanpeikou:
+    'Ryanpeikou (二盃口) — two separate pairs of identical sequences. Closed hands only; worth 3 han.',
+  sanshoku:
+    'Sanshoku doujun (三色同順) — the same sequence in all three suits (e.g. 2-3-4 of man, pin, and sou).',
+  ittsu:
+    'Ittsu (一気通貫) — the full 1-2-3, 4-5-6, 7-8-9 run in a single suit.',
+  'sanshoku-doukou':
+    'Sanshoku doukou (三色同刻) — the same triplet in all three suits.',
+  toitoi:
+    'Toitoi (対々和) — every set is a triplet; no sequences.',
+  sanankou:
+    'Sanankou (三暗刻) — three concealed triplets (not completed by an opponent\'s discard).',
+  shousangen:
+    'Shousangen (小三元) — two dragon triplets plus a pair of the third dragon.',
+  chanta:
+    'Chanta (チャンタ) — every set contains a terminal (1 or 9) or an honor tile.',
+  junchan:
+    'Junchan (純全帯么九) — every set contains a terminal (1 or 9); no honors.',
+  honitsu:
+    'Honitsu (混一色) — one suit plus honor tiles only.',
+  chinitsu:
+    'Chinitsu (清一色) — a single suit, no honors. Worth 6 han closed.',
+  chiitoitsu:
+    'Chiitoitsu (七対子) — seven distinct pairs instead of the usual four sets and a pair.',
+  kokushi:
+    'Kokushi musou (国士無双) — one of every terminal and honor plus a pair of one of them. A yakuman.',
+  'yakuhai-31': 'Dragon set — you have a triplet of white dragons.',
+  'yakuhai-32': 'Dragon set — you have a triplet of green dragons.',
+  'yakuhai-33': 'Dragon set — you have a triplet of red dragons.',
   'yakuhai-round': 'Round wind set — you have a triplet of the round wind tile.',
   'yakuhai-seat': 'Seat wind set — you have a triplet of your seat wind tile.',
 };

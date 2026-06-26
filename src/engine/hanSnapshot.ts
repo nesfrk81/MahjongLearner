@@ -33,10 +33,11 @@ export function getPlayerHanSnapshot(state: GameState, player: PlayerIndex): Han
   const preview = getWinPreviewContext(state, player);
   if (preview) {
     const yaku = detectYaku(preview.ctx);
-    const doraCount = countDoraInTiles(
-      [...state.hands[player], ...state.melds[player].flatMap((m) => m.tiles), preview.winningTile],
-      state.doraIndicators,
-    );
+    // For tsumo the winning tile is already in the hand; only ron adds it.
+    const winTiles = preview.ctx.isTsumo
+      ? [...state.hands[player], ...state.melds[player].flatMap((m) => m.tiles)]
+      : [...state.hands[player], ...state.melds[player].flatMap((m) => m.tiles), preview.winningTile];
+    const doraCount = countDoraInTiles(winTiles, state.doraIndicators);
     const han = totalHan(yaku, doraCount);
     const details = [
       `Yaku: ${formatYakuListForBeginner(yaku)}`,

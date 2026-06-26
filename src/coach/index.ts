@@ -7,7 +7,7 @@ import {
   getShanten,
   getWinPreviewContext,
 } from '@/engine/game';
-import type { Tile } from '@/engine/tiles';
+import type { Tile, TileId } from '@/engine/tiles';
 import { detectYaku } from '@/engine/yaku';
 import {
   describeTile,
@@ -53,6 +53,17 @@ export interface CoachHint {
 }
 
 const MAX_ALTERNATIVES = 3;
+
+/** Tiles the player can see elsewhere, used to gauge how many waits remain live. */
+function collectSeenTiles(state: GameState): TileId[] {
+  return [
+    ...state.discards[0].map((t) => t.id),
+    ...state.discards[1].map((t) => t.id),
+    ...state.doraIndicators.map((t) => t.id),
+    ...state.melds[0].flatMap((m) => m.tiles.map((t) => t.id)),
+    ...state.melds[1].flatMap((m) => m.tiles.map((t) => t.id)),
+  ];
+}
 
 function buildDiscardSuggestions(ranked: RankedDiscard[]): DiscardAlternative[] {
   const best = ranked[0];
@@ -232,9 +243,10 @@ function buildTenpaiHint(
   canRiichi: boolean,
   selectedTileKey: string | null | undefined,
   doraIndicators: GameState['doraIndicators'],
+  seen: TileId[],
 ): CoachHint {
   const shantenInfo = explainShanten(0);
-  const ranked = rankTenpaiDiscards(hand, discards, doraIndicators);
+  const ranked = rankTenpaiDiscards(hand, discards, doraIndicators, seen);
   const best = ranked[0]!;
   const recommendedKey = best.tileKey;
   const discardSuggestions = buildDiscardSuggestions(ranked);
@@ -398,6 +410,7 @@ export function getCoachHint(
   const shanten = getShanten(state, 0);
   const discards = getLegalDiscards(state, 0);
   const shantenInfo = explainShanten(shanten);
+  const seen = collectSeenTiles(state);
 
   if (canTsumo(state, 0)) {
     return buildTsumoHint(state);
@@ -412,11 +425,11 @@ export function getCoachHint(
   }
 
   if (canDeclareRiichi(state, 0)) {
-    return buildTenpaiHint(hand, discards, true, selectedTileKey, state.doraIndicators);
+    return buildTenpaiHint(hand, discards, true, selectedTileKey, state.doraIndicators, seen);
   }
 
   if (shanten === 0 && discards.length > 0) {
-    return buildTenpaiHint(hand, discards, false, selectedTileKey, state.doraIndicators);
+    return buildTenpaiHint(hand, discards, false, selectedTileKey, state.doraIndicators, seen);
   }
 
   if (discards.length === 0) {
@@ -433,7 +446,7 @@ export function getCoachHint(
     };
   }
 
-  const ranked = rankDiscards(hand, discards, state.doraIndicators, shanten);
+  const ranked = rankDiscards(hand, discards, state.doraIndicators, shanten, seen);
   return buildDiscardHint(shanten, ranked[0]!, ranked, selectedTileKey);
 }
 

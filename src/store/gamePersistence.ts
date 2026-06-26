@@ -27,6 +27,7 @@ export function normalizeGameState(game: unknown): GameState | null {
     doraIndicators: Array.isArray(g.doraIndicators) ? g.doraIndicators : [],
     riichi: g.riichi ?? [false, false],
     riichiDiscardIndex: g.riichiDiscardIndex ?? [null, null],
+    ippatsu: g.ippatsu ?? [false, false],
     riichiSticks: g.riichiSticks ?? 0,
     honba: g.honba ?? 0,
     scores: g.scores ?? [25000, 25000],

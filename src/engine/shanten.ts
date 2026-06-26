@@ -11,135 +11,125 @@ export function tilesToCounts(tiles: TileId[]): number[] {
   return counts;
 }
 
-/** Standard shanten for regular hand (4 melds + pair). Returns -1 if winning. */
+/**
+ * Shanten for a concealed hand. Returns the minimum of the standard
+ * (4 melds + pair), seven-pairs (chiitoitsu) and thirteen-orphans (kokushi)
+ * decompositions. Returns -1 for a complete (winning) hand and 0 for tenpai.
+ */
 export function calculateShanten(tileIds: TileId[]): number {
   const counts = tilesToCounts(tileIds);
-  if (canFormStandardHand(counts)) return -1;
+  return Math.min(
+    standardShanten(counts),
+    chiitoitsuShanten(counts),
+    kokushiShanten(counts),
+  );
+}
 
-  let min = 8;
+/**
+ * Standard form: 4 melds + 1 pair.
+ *
+ * Shanten = 8 - 2*melds - partials, where `partials` counts taatsu AND the
+ * head pair, the total number of blocks (melds + partials) is capped at 5, and
+ * a +1 penalty applies when 5 blocks are used without any pair to serve as the
+ * head. This is the canonical Riichi shanten formula.
+ */
+function standardShanten(counts: number[]): number {
+  let best = 8;
 
-  for (let pairIndex = 0; pairIndex < NUM_INDICES; pairIndex++) {
-    if (counts[pairIndex] >= 2) {
-      counts[pairIndex] -= 2;
-      min = Math.min(min, shantenRecursive(counts, 0, 0));
-      counts[pairIndex] += 2;
+  const recurse = (idx: number, melds: number, partials: number, pairs: number): void => {
+    let i = idx;
+    while (i < NUM_INDICES && counts[i] === 0) i++;
+    if (i === NUM_INDICES) {
+      const blocks = melds + partials;
+      let shanten = 8 - 2 * melds - partials;
+      // Used all 5 blocks but none of them is a pair: a head still has to be formed.
+      if (blocks === 5 && pairs === 0) shanten += 1;
+      if (shanten < best) best = shanten;
+      return;
     }
-  }
 
-  // Seven pairs mode (chiitoitsu path)
+    const blocks = melds + partials;
+    const canAddBlock = blocks < 5;
+
+    // Triplet (complete meld)
+    if (canAddBlock && counts[i] >= 3) {
+      counts[i] -= 3;
+      recurse(i, melds + 1, partials, pairs);
+      counts[i] += 3;
+    }
+
+    // Sequence (complete meld, number tiles only)
+    if (canAddBlock && i < 27 && i % 9 <= 6 && counts[i + 1] > 0 && counts[i + 2] > 0) {
+      counts[i]--;
+      counts[i + 1]--;
+      counts[i + 2]--;
+      recurse(i, melds + 1, partials, pairs);
+      counts[i]++;
+      counts[i + 1]++;
+      counts[i + 2]++;
+    }
+
+    // Partial: pair (can become a triplet, or serve as the head)
+    if (canAddBlock && counts[i] >= 2) {
+      counts[i] -= 2;
+      recurse(i, melds, partials + 1, pairs + 1);
+      counts[i] += 2;
+    }
+
+    // Partial: ryanmen / penchan (adjacent)
+    if (canAddBlock && i < 27 && i % 9 <= 7 && counts[i + 1] > 0) {
+      counts[i]--;
+      counts[i + 1]--;
+      recurse(i, melds, partials + 1, pairs);
+      counts[i]++;
+      counts[i + 1]++;
+    }
+
+    // Partial: kanchan (one-gap)
+    if (canAddBlock && i < 27 && i % 9 <= 6 && counts[i + 2] > 0) {
+      counts[i]--;
+      counts[i + 2]--;
+      recurse(i, melds, partials + 1, pairs);
+      counts[i]++;
+      counts[i + 2]++;
+    }
+
+    // Skip a floating tile
+    counts[i]--;
+    recurse(i, melds, partials, pairs);
+    counts[i]++;
+  };
+
+  recurse(0, 0, 0, 0);
+  return best;
+}
+
+/** Seven pairs (chiitoitsu): needs 7 distinct pairs. */
+function chiitoitsuShanten(counts: number[]): number {
   let pairs = 0;
   let kinds = 0;
   for (let i = 0; i < NUM_INDICES; i++) {
     if (counts[i] > 0) kinds++;
-    if (counts[i] >= 2) pairs++;
-    if (counts[i] === 4) pairs++;
+    if (counts[i] >= 2) pairs++; // a kind contributes at most one pair
   }
-  const chiitoitsu = 6 - pairs + (kinds < 7 ? 7 - kinds : 0);
-  min = Math.min(min, chiitoitsu);
-
-  return min;
+  // Missing pairs, plus a penalty when fewer than 7 distinct kinds are held.
+  return 6 - pairs + (kinds < 7 ? 7 - kinds : 0);
 }
 
-function shantenRecursive(counts: number[], melds: number, taatsu: number): number {
-  let idx = 0;
-  while (idx < NUM_INDICES && counts[idx] === 0) idx++;
-  if (idx === NUM_INDICES) {
-    const m = Math.min(melds, 4);
-    const t = Math.min(taatsu, 4 - m);
-    return 8 - 2 * m - t;
+/** Thirteen orphans (kokushi musou): one of each terminal/honor + a pair. */
+function kokushiShanten(counts: number[]): number {
+  const TERMINALS_HONORS = [0, 8, 9, 17, 18, 26, 27, 28, 29, 30, 31, 32, 33];
+  let kinds = 0;
+  let hasPair = false;
+  for (const i of TERMINALS_HONORS) {
+    if (counts[i] > 0) kinds++;
+    if (counts[i] >= 2) hasPair = true;
   }
-
-  let best = 8;
-
-  // Triplet
-  if (counts[idx] >= 3) {
-    counts[idx] -= 3;
-    best = Math.min(best, shantenRecursive(counts, melds + 1, taatsu));
-    counts[idx] += 3;
-  }
-
-  // Sequence (number tiles only)
-  if (idx < 27 && idx % 9 <= 6 && counts[idx + 1] > 0 && counts[idx + 2] > 0) {
-    counts[idx]--;
-    counts[idx + 1]--;
-    counts[idx + 2]--;
-    best = Math.min(best, shantenRecursive(counts, melds + 1, taatsu));
-    counts[idx]++;
-    counts[idx + 1]++;
-    counts[idx + 2]++;
-  }
-
-  // Taatsu: pair wait
-  if (counts[idx] >= 2) {
-    counts[idx] -= 2;
-    best = Math.min(best, shantenRecursive(counts, melds, taatsu + 1));
-    counts[idx] += 2;
-  }
-
-  // Taatsu: sequence wait
-  if (idx < 27 && idx % 9 <= 7 && counts[idx + 1] > 0) {
-    counts[idx]--;
-    counts[idx + 1]--;
-    best = Math.min(best, shantenRecursive(counts, melds, taatsu + 1));
-    counts[idx]++;
-    counts[idx + 1]++;
-  }
-
-  // Taatsu: kanchan / penchan
-  if (idx < 27 && idx % 9 <= 6 && counts[idx + 2] > 0) {
-    counts[idx]--;
-    counts[idx + 2]--;
-    best = Math.min(best, shantenRecursive(counts, melds, taatsu + 1));
-    counts[idx]++;
-    counts[idx + 2]++;
-  }
-
-  // Skip tile
-  counts[idx]--;
-  best = Math.min(best, shantenRecursive(counts, melds, taatsu));
-  counts[idx]++;
-
-  return best;
+  return 13 - kinds - (hasPair ? 1 : 0);
 }
 
 export function isWinningHand(tileIds: TileId[]): boolean {
   return calculateShanten(tileIds) === -1;
-}
-
-function canFormStandardHand(counts: number[]): boolean {
-  for (let pair = 0; pair < NUM_INDICES; pair++) {
-    if (counts[pair] >= 2) {
-      const copy = [...counts];
-      copy[pair] -= 2;
-      if (canFormMelds(copy, 0, 4)) return true;
-    }
-  }
-  return false;
-}
-
-function canFormMelds(counts: number[], idx: number, needed: number): boolean {
-  if (needed === 0) return counts.every((c) => c === 0);
-
-  let i = idx;
-  while (i < NUM_INDICES && counts[i] === 0) i++;
-  if (i === NUM_INDICES) return needed === 0;
-
-  const copy = [...counts];
-
-  if (copy[i] >= 3) {
-    copy[i] -= 3;
-    if (canFormMelds(copy, i, needed - 1)) return true;
-    copy[i] += 3;
-  }
-
-  if (i < 27 && i % 9 <= 6 && copy[i + 1] >= 1 && copy[i + 2] >= 1) {
-    copy[i]--;
-    copy[i + 1]--;
-    copy[i + 2]--;
-    if (canFormMelds(copy, i, needed - 1)) return true;
-  }
-
-  return false;
 }
 
 export { indexToKind };

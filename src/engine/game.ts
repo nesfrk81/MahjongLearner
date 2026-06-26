@@ -3,8 +3,17 @@ import { createWall, sortTiles } from './tiles';
 import { createRng, randomSeed } from './rng';
 import { calculateShanten, isWinningHand } from './shanten';
 import { countDoraInTiles } from './dora';
-import { calculatePoints, estimateFu, formatScoreSummary } from './score';
-import { detectYaku, hasMinimumYaku, totalHan, type Meld, type Wind, type YakuResult } from './yaku';
+import { calculatePoints, formatScoreSummary } from './score';
+import { getWaitTiles } from './ukeire';
+import {
+  detectYaku,
+  evaluateHand,
+  hasMinimumYaku,
+  totalHan,
+  type Meld,
+  type Wind,
+  type YakuResult,
+} from './yaku';
 
 export type PlayerIndex = 0 | 1;
 export type Phase = 'draw' | 'discard' | 'call' | 'ended';
@@ -31,6 +40,8 @@ export interface GameState {
   riichi: [boolean, boolean];
   /** Index in discards[] of the sideways riichi declaration discard, if any */
   riichiDiscardIndex: [number | null, number | null];
+  /** Ippatsu window: win before this player's next discard (and before a call). */
+  ippatsu: [boolean, boolean];
   riichiSticks: number;
   honba: number;
   scores: [number, number];
@@ -91,6 +102,7 @@ export function createGame(config: GameConfig): GameState {
     doraIndicators,
     riichi: [false, false],
     riichiDiscardIndex: [null, null],
+    ippatsu: [false, false],
     riichiSticks: 0,
     honba: 0,
     scores: [25000, 25000],
@@ -130,7 +142,29 @@ export function canDeclareRiichi(state: GameState, player: PlayerIndex): boolean
   if (state.melds[player].some((m) => m.open)) return false;
   if (!isTenpai(state, player)) return false;
   if (state.scores[player] < 1000) return false;
+  if (state.wall.length < 4) return false; // need at least one more draw left
   return state.phase === 'discard' && state.currentPlayer === player;
+}
+
+/** Winning tile ids (kinds) the player is waiting on, or [] if not tenpai. */
+export function getWaits(state: GameState, player: PlayerIndex): TileId[] {
+  return getWaitTiles(getHandTileIds(state, player));
+}
+
+function normalizeKind(id: TileId): TileId {
+  return id.startsWith('0') ? (`5${id[1]}` as TileId) : id;
+}
+
+/**
+ * A player is furiten when any of their waits sits in their own discard pile, or
+ * when a missed-ron flag is set (riichi pass or temporary furiten). Furiten
+ * forbids winning by ron (tsumo is still allowed).
+ */
+export function isFuriten(state: GameState, player: PlayerIndex): boolean {
+  if (state.furiten[player]) return true;
+  const waits = new Set(getWaits(state, player).map(normalizeKind));
+  if (waits.size === 0) return false;
+  return state.discards[player].some((t) => waits.has(normalizeKind(t.id)));
 }
 
 export function getLegalDiscards(state: GameState, player: PlayerIndex): Tile[] {
@@ -174,7 +208,7 @@ export function canTsumo(state: GameState, player: PlayerIndex): boolean {
 
 export function canRon(state: GameState, player: PlayerIndex): boolean {
   if (!state.lastDiscard || state.lastDiscardPlayer === player) return false;
-  if (state.furiten[player]) return false;
+  if (isFuriten(state, player)) return false;
   return canWinOnTile(state, player, state.lastDiscard);
 }
 
@@ -190,7 +224,7 @@ function buildWinContext(
     winningTile,
     isTsumo,
     isRiichi: state.riichi[player],
-    isIppatsu: false,
+    isIppatsu: state.ippatsu[player],
     isClosed: !state.melds[player].some((m) => m.open),
     roundWind: state.roundWind,
     seatWind: state.seatWind[player],
@@ -231,6 +265,11 @@ export function discardTile(state: GameState, player: PlayerIndex, tile: Tile): 
   next.pendingCall = null;
   next.currentPlayer = opponent(player);
 
+  // Discarding closes this player's ippatsu window. Temporary furiten also
+  // clears once a non-riichi player takes their own turn again.
+  next.ippatsu[player] = false;
+  if (!next.riichi[player]) next.furiten[player] = false;
+
   return next;
 }
 
@@ -255,8 +294,19 @@ export function passCall(state: GameState): GameState {
   const next = cloneState(state);
   if (next.phase !== 'call') return next;
 
-  const drawer = next.currentPlayer;
-  drawForPlayer(next, drawer);
+  const passer = next.currentPlayer;
+  // Passing on a tile you could have ronned causes furiten: permanent while in
+  // riichi, otherwise temporary until your next discard.
+  if (
+    next.lastDiscard &&
+    next.lastDiscardPlayer !== passer &&
+    !isFuriten(next, passer) &&
+    canWinOnTile(next, passer, next.lastDiscard)
+  ) {
+    next.furiten[passer] = true;
+  }
+
+  drawForPlayer(next, passer);
   return next;
 }
 
@@ -268,6 +318,8 @@ export function declareRiichi(state: GameState, player: PlayerIndex, discard: Ti
   next.riichiSticks += 1;
   next = discardTile(next, player, discard);
   next.riichiDiscardIndex[player] = next.discards[player].length - 1;
+  // Open the ippatsu window now (the riichi discard itself does not consume it).
+  next.ippatsu[player] = true;
   return next;
 }
 
@@ -275,13 +327,12 @@ export function winTsumo(state: GameState, player: PlayerIndex): GameState {
   const next = cloneState(state);
   const tile = next.drawnTile ?? next.hands[player][next.hands[player].length - 1]!;
   const ctx = buildWinContext(next, player, tile, true);
-  const yaku = detectYaku(ctx);
+  const { yaku, fu } = evaluateHand(ctx);
   const doraCount = countDoraInTiles(
-    [...next.hands[player], ...next.melds[player].flatMap((m) => m.tiles), tile],
+    [...next.hands[player], ...next.melds[player].flatMap((m) => m.tiles)],
     next.doraIndicators,
   );
   const han = totalHan(yaku, doraCount);
-  const fu = estimateFu(true, ctx.isClosed, next.melds[player].some((m) => m.type !== 'chi'));
   const points = calculatePoints(han, fu, true, player === next.dealer);
   applyWin(next, player, null, 'tsumo', yaku, han, fu, points);
   return next;
@@ -292,13 +343,12 @@ export function winRon(state: GameState, player: PlayerIndex): GameState {
   const tile = next.lastDiscard!;
   const loser = next.lastDiscardPlayer!;
   const ctx = buildWinContext(next, player, tile, false);
-  const yaku = detectYaku(ctx);
+  const { yaku, fu } = evaluateHand(ctx);
   const doraCount = countDoraInTiles(
     [...next.hands[player], ...next.melds[player].flatMap((m) => m.tiles), tile],
     next.doraIndicators,
   );
   const han = totalHan(yaku, doraCount);
-  const fu = estimateFu(false, ctx.isClosed, next.melds[player].some((m) => m.type !== 'chi'));
   const points = calculatePoints(han, fu, false, player === next.dealer);
   applyWin(next, player, loser, 'ron', yaku, han, fu, points);
   return next;
