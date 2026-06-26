@@ -96,13 +96,118 @@ function singleDiscardSuggestion(
   ];
 }
 
+function findDiscardSuggestion(
+  suggestions: DiscardAlternative[],
+  tileKey: string | null | undefined,
+): DiscardAlternative | undefined {
+  if (!tileKey) return undefined;
+  return suggestions.find((s) => s.tileKey === tileKey);
+}
+
+function buildPrimaryDiscardRationale(
+  shanten: number,
+  best: RankedDiscard,
+  tenpai: boolean,
+  canRiichi: boolean,
+): string {
+  const bestDesc = describeTile(best.tile.id);
+  if (best.isDora) {
+    return tenpai
+      ? `${bestDesc.name} keeps you tenpai, but it is a dora bonus tile — check other safe discards below your hand.`
+      : `${bestDesc.name} is the least bad option right now, but it is a dora bonus tile — compare options below your hand.`;
+  }
+  if (tenpai) {
+    return canRiichi
+      ? `Throw away ${bestDesc.name} — you stay tenpai (one tile from winning). Riichi (リーチ) adds +1 han and shows you are ready, but locks your hand.`
+      : `Throw away ${bestDesc.name} — you stay tenpai and keep waiting for your winning tile.`;
+  }
+  return explainDiscardReason(shanten, best.shantenAfter, bestDesc.name);
+}
+
+function buildDiscardSelectionCopy(
+  suggestions: DiscardAlternative[],
+  selectedTileKey: string | null | undefined,
+  primaryRationale: string,
+  options: { canRiichi: boolean; tenpai: boolean },
+): { suggestionLead: string; steps: string[]; rationale: string } {
+  const primary = suggestions.find((s) => s.role === 'recommended');
+  const selected = findDiscardSuggestion(suggestions, selectedTileKey);
+  const hasSelection = !!selectedTileKey;
+
+  if (!hasSelection) {
+    return {
+      suggestionLead: options.tenpai
+        ? 'Pick a discard — click a tile in your hand or choose below:'
+        : 'Pick a discard — click a highlighted tile in your hand or choose below:',
+      steps: options.canRiichi
+        ? [
+            'Press Riichi (リーチ) in the button bar to declare ready and discard (+1 han, costs 1000).',
+            'Or press "Discard selected tile" under your hand to discard without riichi (hidden tenpai).',
+          ]
+        : ['Press "Discard selected tile" under your hand when ready.'],
+      rationale: primaryRationale,
+    };
+  }
+
+  if (selected?.role === 'recommended') {
+    return {
+      suggestionLead: options.tenpai
+        ? 'Good choice — that discard keeps you ready to win:'
+        : 'Good choice — best discard for your hand right now:',
+      steps: options.canRiichi
+        ? [
+            'Press Riichi (リーチ) (recommended for beginners), or',
+            'Press "Discard selected tile" to discard without declaring riichi.',
+          ]
+        : ['Press "Discard selected tile" under your hand now.'],
+      rationale: primaryRationale,
+    };
+  }
+
+  if (selected?.role === 'alternative') {
+    return {
+      suggestionLead: options.tenpai
+        ? `Alternative chosen — ${selected.label} still keeps you ready:`
+        : `Alternative chosen — ${selected.label} is still a solid discard:`,
+      steps: options.canRiichi
+        ? ['Press Riichi (リーチ) or "Discard selected tile" under your hand.']
+        : ['Press "Discard selected tile" under your hand now.'],
+      rationale: selected.impact,
+    };
+  }
+
+  const primaryLabel = primary?.label ?? 'the recommended tile';
+  return {
+    suggestionLead: options.tenpai
+      ? `That tile may break your wait — pick ${primaryLabel} instead:`
+      : `That discard is weaker — consider ${primaryLabel} instead:`,
+    steps: options.canRiichi
+      ? ['Then press Riichi (リーチ) or "Discard selected tile".']
+      : ['Then press "Discard selected tile".'],
+    rationale: primaryRationale,
+  };
+}
+
 function buildDiscardHint(
   shanten: number,
   best: RankedDiscard,
   ranked: RankedDiscard[],
+  selectedTileKey: string | null | undefined,
 ): CoachHint {
   const shantenInfo = explainShanten(shanten);
-  const bestDesc = describeTile(best.tile.id);
+  const discardSuggestions = buildDiscardSuggestions(ranked);
+  const primaryRationale = buildPrimaryDiscardRationale(
+    shanten,
+    best,
+    false,
+    false,
+  );
+  const { suggestionLead, steps, rationale } = buildDiscardSelectionCopy(
+    discardSuggestions,
+    selectedTileKey,
+    primaryRationale,
+    { canRiichi: false, tenpai: false },
+  );
 
   return {
     goal: shantenInfo.goal,
@@ -111,15 +216,13 @@ function buildDiscardHint(
     shantenGoal: shantenInfo.goal,
     shantenHelp: shantenInfo.termHelp,
     termSummary: 'What is shanten?',
-    suggestionLead: 'Recommended discard — click the tile in your hand or pick an option below:',
+    suggestionLead,
     suggestedTile: best.tile,
     suggestedLabel: tileDisplayName(best.tile.id),
-    rationale: best.isDora
-      ? `${bestDesc.name} is the least bad option right now, but it is a dora bonus tile — compare options below your hand.`
-      : explainDiscardReason(shanten, best.shantenAfter, bestDesc.name),
+    rationale,
     recommendedTileKey: best.tileKey,
-    discardSuggestions: buildDiscardSuggestions(ranked),
-    steps: ['Step 2 — Press "Discard selected tile" below your hand.'],
+    discardSuggestions,
+    steps,
   };
 }
 
@@ -133,37 +236,15 @@ function buildTenpaiHint(
   const shantenInfo = explainShanten(0);
   const ranked = rankTenpaiDiscards(hand, discards, doraIndicators);
   const best = ranked[0]!;
-  const bestDesc = describeTile(best.tile.id);
   const recommendedKey = best.tileKey;
-  const selectedMatches = selectedTileKey === recommendedKey;
-  const hasSelection = !!selectedTileKey;
-
-  let suggestionLead: string;
-  let steps: string[];
-
-  if (!hasSelection) {
-    suggestionLead = 'Recommended discard — click a highlighted tile in your hand or pick below:';
-    steps = canRiichi
-      ? [
-          'Step 2 — Press Riichi (リーチ) in the button bar to declare ready and discard (+1 han, costs 1000).',
-          'Or press "Discard selected tile" under your hand to discard without riichi (hidden tenpai).',
-        ]
-      : ['Step 2 — Press "Discard selected tile" under your hand.'];
-  } else if (selectedMatches) {
-    suggestionLead = 'Step 2 — Good choice. That discard keeps you ready to win:';
-    steps = canRiichi
-      ? [
-          'Press Riichi (リーチ) (recommended for beginners), or',
-          'Press "Discard selected tile" to discard without declaring riichi.',
-        ]
-      : ['Press "Discard selected tile" under your hand now.'];
-  } else {
-    suggestionLead =
-      'That selected tile may break your wait — click this tile instead:';
-    steps = canRiichi
-      ? ['Then press Riichi (リーチ) or "Discard selected tile".']
-      : ['Then press "Discard selected tile".'];
-  }
+  const discardSuggestions = buildDiscardSuggestions(ranked);
+  const primaryRationale = buildPrimaryDiscardRationale(0, best, true, canRiichi);
+  const { suggestionLead, steps, rationale } = buildDiscardSelectionCopy(
+    discardSuggestions,
+    selectedTileKey,
+    primaryRationale,
+    { canRiichi, tenpai: true },
+  );
 
   return {
     goal: canRiichi
@@ -180,13 +261,9 @@ function buildTenpaiHint(
     suggestedTile: best.tile,
     suggestedLabel: tileDisplayName(best.tile.id),
     recommendedTileKey: recommendedKey,
-    discardSuggestions: buildDiscardSuggestions(ranked),
+    discardSuggestions,
     steps,
-    rationale: best.isDora
-      ? `${bestDesc.name} keeps you tenpai, but it is a dora bonus tile — check other safe discards below your hand.`
-      : canRiichi
-        ? `Throw away ${bestDesc.name} — you stay tenpai (one tile from winning). Riichi (リーチ) adds +1 han and shows you are ready, but locks your hand.`
-        : `Throw away ${bestDesc.name} — you stay tenpai and keep waiting for your winning tile.`,
+    rationale,
   };
 }
 
@@ -357,7 +434,7 @@ export function getCoachHint(
   }
 
   const ranked = rankDiscards(hand, discards, state.doraIndicators, shanten);
-  return buildDiscardHint(shanten, ranked[0]!, ranked);
+  return buildDiscardHint(shanten, ranked[0]!, ranked, selectedTileKey);
 }
 
 export { describeTile, explainShanten, tileDisplayName } from './terminology';

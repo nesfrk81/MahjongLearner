@@ -62,11 +62,11 @@ export function CoachingPanel({ hint, visible, tileTheme = 'regular' }: Props) {
         ) : null}
 
         {hint.steps && hint.steps.length > 0 && (
-          <ol className={styles.steps}>
+          <ul className={styles.steps}>
             {hint.steps.map((step) => (
               <li key={step}>{step}</li>
             ))}
-          </ol>
+          </ul>
         )}
       </div>
 
