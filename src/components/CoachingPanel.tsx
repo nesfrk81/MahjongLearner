@@ -55,9 +55,9 @@ export function CoachingPanel({ hint, visible, tileTheme = 'regular' }: Props) {
       <div className={styles.actionBlock}>
         <p className={styles.suggestionLead}>{hint.suggestionLead}</p>
 
-        {hint.suggestedTile ? (
+        {hint.suggestedTile && !hint.discardSuggestions ? (
           <TileSuggestion tile={hint.suggestedTile} theme={tileTheme} />
-        ) : hint.suggestedLabel !== '—' && !hint.steps ? (
+        ) : hint.suggestedLabel !== '—' && !hint.steps && !hint.discardSuggestions ? (
           <p className={styles.suggestion}>{hint.suggestedLabel}</p>
         ) : null}
 
@@ -74,16 +74,6 @@ export function CoachingPanel({ hint, visible, tileTheme = 'regular' }: Props) {
         <strong>Why: </strong>
         {hint.rationale}
       </p>
-
-      {hint.alternativeTile && hint.alternativeLabel && (
-        <div className={styles.alt}>
-          <p className={styles.altLead}>
-            <strong>Also consider: </strong>
-            discarding this tile instead
-          </p>
-          <TileSuggestion tile={hint.alternativeTile} theme={tileTheme} />
-        </div>
-      )}
     </aside>
   );
 }

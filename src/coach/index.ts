@@ -8,8 +8,6 @@ import {
   getWinPreviewContext,
 } from '@/engine/game';
 import type { Tile } from '@/engine/tiles';
-import { isTerminalOrHonor } from '@/engine/tiles';
-import { calculateShanten } from '@/engine/shanten';
 import { detectYaku } from '@/engine/yaku';
 import {
   describeTile,
@@ -21,6 +19,19 @@ import {
   formatYakuListForBeginner,
   tileDisplayName,
 } from './terminology';
+import {
+  rankDiscards,
+  rankTenpaiDiscards,
+  type RankedDiscard,
+} from './discardRanking';
+
+export interface DiscardAlternative {
+  tile: Tile;
+  tileKey: string;
+  label: string;
+  impact: string;
+  role: 'recommended' | 'alternative';
+}
 
 export interface CoachHint {
   goal: string;
@@ -31,40 +42,67 @@ export interface CoachHint {
   termSummary: string;
   suggestionLead: string;
   suggestedTile?: Tile;
-  alternativeTile?: Tile;
   suggestedLabel: string;
-  alternativeLabel?: string;
   rationale: string;
   recommendedTileKey?: string;
   steps?: string[];
+  /** Primary + alternative discards, shown under the player's hand */
+  discardSuggestions?: DiscardAlternative[];
   /** Optional collapsible glossary entries */
   extraHelp?: { summary: string; body: string }[];
 }
 
-function shantenAfterDiscard(hand: Tile[], discard: Tile): number {
-  const ids = hand
-    .filter((t) => !(t.id === discard.id && t.instance === discard.instance))
-    .map((t) => t.id);
-  return calculateShanten(ids);
+const MAX_ALTERNATIVES = 3;
+
+function buildDiscardSuggestions(ranked: RankedDiscard[]): DiscardAlternative[] {
+  const best = ranked[0];
+  if (!best) return [];
+
+  const primary: DiscardAlternative = {
+    tile: best.tile,
+    tileKey: best.tileKey,
+    label: best.label,
+    impact: best.impact,
+    role: 'recommended',
+  };
+
+  const alternatives = ranked
+    .slice(1)
+    .filter((r) => r.shantenAfter <= best.shantenAfter + 1)
+    .slice(0, MAX_ALTERNATIVES)
+    .map((r) => ({
+      tile: r.tile,
+      tileKey: r.tileKey,
+      label: r.label,
+      impact: r.impact,
+      role: 'alternative' as const,
+    }));
+
+  return [primary, ...alternatives];
 }
 
-function pickTenpaiDiscard(candidates: Tile[]): Tile {
-  if (candidates.length === 0) throw new Error('No discard candidates');
-  return [...candidates].sort((a, b) => {
-    const aSafe = isTerminalOrHonor(a.id) ? 0 : 1;
-    const bSafe = isTerminalOrHonor(b.id) ? 0 : 1;
-    return aSafe - bSafe;
-  })[0]!;
+function singleDiscardSuggestion(
+  tile: Tile,
+  impact: string,
+): DiscardAlternative[] {
+  return [
+    {
+      tile,
+      tileKey: `${tile.id}-${tile.instance}`,
+      label: tileDisplayName(tile.id),
+      impact,
+      role: 'recommended',
+    },
+  ];
 }
 
 function buildDiscardHint(
   shanten: number,
-  best: { tile: Tile; shanten: number },
-  alt?: { tile: Tile; shanten: number },
+  best: RankedDiscard,
+  ranked: RankedDiscard[],
 ): CoachHint {
   const shantenInfo = explainShanten(shanten);
   const bestDesc = describeTile(best.tile.id);
-  const bestLabel = tileDisplayName(best.tile.id);
 
   return {
     goal: shantenInfo.goal,
@@ -73,13 +111,14 @@ function buildDiscardHint(
     shantenGoal: shantenInfo.goal,
     shantenHelp: shantenInfo.termHelp,
     termSummary: 'What is shanten?',
-    suggestionLead: 'Step 1 — Click this tile in your hand (it will highlight):',
+    suggestionLead: 'Recommended discard — click the tile in your hand or pick an option below:',
     suggestedTile: best.tile,
-    alternativeTile: alt?.tile,
-    suggestedLabel: bestLabel,
-    alternativeLabel: alt ? tileDisplayName(alt.tile.id) : undefined,
-    rationale: explainDiscardReason(shanten, best.shanten, bestDesc.name),
-    recommendedTileKey: `${best.tile.id}-${best.tile.instance}`,
+    suggestedLabel: tileDisplayName(best.tile.id),
+    rationale: best.isDora
+      ? `${bestDesc.name} is the least bad option right now, but it is a dora bonus tile — compare options below your hand.`
+      : explainDiscardReason(shanten, best.shantenAfter, bestDesc.name),
+    recommendedTileKey: best.tileKey,
+    discardSuggestions: buildDiscardSuggestions(ranked),
     steps: ['Step 2 — Press "Discard selected tile" below your hand.'],
   };
 }
@@ -89,12 +128,13 @@ function buildTenpaiHint(
   discards: Tile[],
   canRiichi: boolean,
   selectedTileKey: string | null | undefined,
+  doraIndicators: GameState['doraIndicators'],
 ): CoachHint {
   const shantenInfo = explainShanten(0);
-  const safeDiscards = discards.filter((d) => shantenAfterDiscard(hand, d) === 0);
-  const best = pickTenpaiDiscard(safeDiscards.length > 0 ? safeDiscards : discards);
-  const bestDesc = describeTile(best.id);
-  const recommendedKey = `${best.id}-${best.instance}`;
+  const ranked = rankTenpaiDiscards(hand, discards, doraIndicators);
+  const best = ranked[0]!;
+  const bestDesc = describeTile(best.tile.id);
+  const recommendedKey = best.tileKey;
   const selectedMatches = selectedTileKey === recommendedKey;
   const hasSelection = !!selectedTileKey;
 
@@ -102,8 +142,7 @@ function buildTenpaiHint(
   let steps: string[];
 
   if (!hasSelection) {
-    suggestionLead =
-      'Step 1 — Click this tile in your hand (it glows green when selected):';
+    suggestionLead = 'Recommended discard — click a highlighted tile in your hand or pick below:';
     steps = canRiichi
       ? [
           'Step 2 — Press Riichi (リーチ) in the button bar to declare ready and discard (+1 han, costs 1000).',
@@ -138,13 +177,16 @@ function buildTenpaiHint(
     shantenHelp: shantenInfo.termHelp,
     termSummary: 'What is tenpai?',
     suggestionLead,
-    suggestedTile: best,
-    suggestedLabel: tileDisplayName(best.id),
+    suggestedTile: best.tile,
+    suggestedLabel: tileDisplayName(best.tile.id),
     recommendedTileKey: recommendedKey,
+    discardSuggestions: buildDiscardSuggestions(ranked),
     steps,
-    rationale: canRiichi
-      ? `Throw away ${bestDesc.name} — you stay tenpai (one tile from winning). Riichi (リーチ) adds +1 han and shows you are ready, but locks your hand.`
-      : `Throw away ${bestDesc.name} — you stay tenpai and keep waiting for your winning tile.`,
+    rationale: best.isDora
+      ? `${bestDesc.name} keeps you tenpai, but it is a dora bonus tile — check other safe discards below your hand.`
+      : canRiichi
+        ? `Throw away ${bestDesc.name} — you stay tenpai (one tile from winning). Riichi (リーチ) adds +1 han and shows you are ready, but locks your hand.`
+        : `Throw away ${bestDesc.name} — you stay tenpai and keep waiting for your winning tile.`,
   };
 }
 
@@ -170,6 +212,10 @@ function buildRiichiWaitingHint(
       suggestedTile: mustDiscard,
       suggestedLabel: tileDisplayName(mustDiscard.id),
       recommendedTileKey: key,
+      discardSuggestions: singleDiscardSuggestion(
+        mustDiscard,
+        'Your only legal discard after riichi — discard this tile.',
+      ),
       steps: ['Press "Discard selected tile" — you cannot change your hand anymore.'],
       rationale:
         'After riichi, every turn you draw one tile: win with Tsumo if it completes your hand, otherwise discard that same tile.',
@@ -289,11 +335,11 @@ export function getCoachHint(
   }
 
   if (canDeclareRiichi(state, 0)) {
-    return buildTenpaiHint(hand, discards, true, selectedTileKey);
+    return buildTenpaiHint(hand, discards, true, selectedTileKey, state.doraIndicators);
   }
 
   if (shanten === 0 && discards.length > 0) {
-    return buildTenpaiHint(hand, discards, false, selectedTileKey);
+    return buildTenpaiHint(hand, discards, false, selectedTileKey, state.doraIndicators);
   }
 
   if (discards.length === 0) {
@@ -310,13 +356,8 @@ export function getCoachHint(
     };
   }
 
-  const scored = discards.map((d) => ({
-    tile: d,
-    shanten: shantenAfterDiscard(hand, d),
-  }));
-  scored.sort((a, b) => a.shanten - b.shanten);
-
-  return buildDiscardHint(shanten, scored[0]!, scored[1]);
+  const ranked = rankDiscards(hand, discards, state.doraIndicators, shanten);
+  return buildDiscardHint(shanten, ranked[0]!, ranked);
 }
 
 export { describeTile, explainShanten, tileDisplayName } from './terminology';

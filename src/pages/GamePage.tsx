@@ -21,6 +21,7 @@ import { getCoachHint } from '@/coach';
 import { Tile } from '@/components/Tile';
 import { ActionBar } from '@/components/ActionBar';
 import { CoachingPanel } from '@/components/CoachingPanel';
+import { DiscardRecommendations } from '@/components/DiscardRecommendations';
 import { HanBar } from '@/components/HanBar';
 import { TableInfo } from '@/components/TableInfo';
 import { useGameStore, useSettingsStore, useStatsStore, isPlayableGameState } from '@/store';
@@ -367,6 +368,18 @@ export function GamePage() {
               );
             })}
           </div>
+          {settings.learningModeActive &&
+            hint?.discardSuggestions &&
+            hint.discardSuggestions.length > 0 &&
+            g.currentPlayer === 0 &&
+            g.phase === 'discard' && (
+              <DiscardRecommendations
+                suggestions={hint.discardSuggestions}
+                tileTheme={settings.tileTheme}
+                selectedTileKey={selectedTileKey}
+                onSelect={(key) => selectTile(key)}
+              />
+            )}
           {g.currentPlayer === 0 && g.phase === 'discard' && selectedTileKey && (
             <button type="button" className={styles.discardBtn} onClick={handleDiscard}>
               {canDeclareRiichi(g, 0)
