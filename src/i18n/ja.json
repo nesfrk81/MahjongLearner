@@ -1,0 +1,65 @@
+{
+  "app": {
+    "title": "麻雀ラーナー",
+    "subtitle": "打って学ぶリーチ麻雀",
+    "newGame": "新規対局",
+    "continue": "続きから",
+    "stats": "成績",
+    "settings": "設定",
+    "help": "ヘルプ",
+    "install": "アプリをインストール"
+  },
+  "actions": {
+    "chi": "チー",
+    "pon": "ポン",
+    "kan": "カン",
+    "riichi": "リーチ",
+    "ron": "ロン",
+    "tsumo": "ツモ",
+    "pass": "見送り"
+  },
+  "winds": {
+    "east": "東",
+    "south": "南",
+    "west": "西",
+    "north": "北"
+  },
+  "game": {
+    "yourTurn": "あなたの番",
+    "opponentTurn": "相手の番",
+    "learningMode": "学習モード",
+    "pause": "一時停止",
+    "wall": "残り",
+    "round": "場",
+    "yourScore": "あなた",
+    "aiScore": "AI",
+    "scoreHint": "各プレイヤーは25,000点から開始します。勝ったりリーチしたりすると点が移動します。低い点数はマイナス残高ではありません。",
+    "dora": "ドラ",
+    "suggested": "提案",
+    "nextHand": "次の局",
+    "home": "ホーム"
+  },
+  "coach": {
+    "goal": "現在の目標",
+    "shanten": "シャンテン",
+    "why": "理由",
+    "alsoConsider": "他の選択"
+  },
+  "settings": {
+    "title": "設定",
+    "uiLanguage": "表示言語",
+    "bilingualLayout": "二言語レイアウト",
+    "languageEnglish": "英語",
+    "languageJapanese": "日本語",
+    "languageBilingual": "二言語",
+    "layoutInline": "インライン — ロン (Ron)",
+    "layoutStacked": "段組み — 下に日本語",
+    "difficulty": "難易度",
+    "learningDefault": "学習モード初期値",
+    "redFives": "赤ドラ",
+    "tileTheme": "牌のテーマ",
+    "export": "バックアップ出力",
+    "import": "バックアップ読込",
+    "reset": "データをリセット"
+  }
+}

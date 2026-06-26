@@ -1,0 +1,322 @@
+import type { GameState } from '@/engine/game';
+import {
+  canDeclareRiichi,
+  canRon,
+  canTsumo,
+  getLegalDiscards,
+  getShanten,
+  getWinPreviewContext,
+} from '@/engine/game';
+import type { Tile } from '@/engine/tiles';
+import { isTerminalOrHonor } from '@/engine/tiles';
+import { calculateShanten } from '@/engine/shanten';
+import { detectYaku } from '@/engine/yaku';
+import {
+  describeTile,
+  explainDiscardReason,
+  explainShanten,
+  explainTsumo,
+  explainYakuBasics,
+  explainYakuOnThisHand,
+  formatYakuListForBeginner,
+  tileDisplayName,
+} from './terminology';
+
+export interface CoachHint {
+  goal: string;
+  shanten: number;
+  shantenHeadline: string;
+  shantenGoal: string;
+  shantenHelp: string;
+  termSummary: string;
+  suggestionLead: string;
+  suggestedTile?: Tile;
+  alternativeTile?: Tile;
+  suggestedLabel: string;
+  alternativeLabel?: string;
+  rationale: string;
+  recommendedTileKey?: string;
+  steps?: string[];
+  /** Optional collapsible glossary entries */
+  extraHelp?: { summary: string; body: string }[];
+}
+
+function shantenAfterDiscard(hand: Tile[], discard: Tile): number {
+  const ids = hand
+    .filter((t) => !(t.id === discard.id && t.instance === discard.instance))
+    .map((t) => t.id);
+  return calculateShanten(ids);
+}
+
+function pickTenpaiDiscard(candidates: Tile[]): Tile {
+  if (candidates.length === 0) throw new Error('No discard candidates');
+  return [...candidates].sort((a, b) => {
+    const aSafe = isTerminalOrHonor(a.id) ? 0 : 1;
+    const bSafe = isTerminalOrHonor(b.id) ? 0 : 1;
+    return aSafe - bSafe;
+  })[0]!;
+}
+
+function buildDiscardHint(
+  shanten: number,
+  best: { tile: Tile; shanten: number },
+  alt?: { tile: Tile; shanten: number },
+): CoachHint {
+  const shantenInfo = explainShanten(shanten);
+  const bestDesc = describeTile(best.tile.id);
+  const bestLabel = tileDisplayName(best.tile.id);
+
+  return {
+    goal: shantenInfo.goal,
+    shanten,
+    shantenHeadline: shantenInfo.headline,
+    shantenGoal: shantenInfo.goal,
+    shantenHelp: shantenInfo.termHelp,
+    termSummary: 'What is shanten?',
+    suggestionLead: 'Step 1 — Click this tile in your hand (it will highlight):',
+    suggestedTile: best.tile,
+    alternativeTile: alt?.tile,
+    suggestedLabel: bestLabel,
+    alternativeLabel: alt ? tileDisplayName(alt.tile.id) : undefined,
+    rationale: explainDiscardReason(shanten, best.shanten, bestDesc.name),
+    recommendedTileKey: `${best.tile.id}-${best.tile.instance}`,
+    steps: ['Step 2 — Press "Discard selected tile" below your hand.'],
+  };
+}
+
+function buildTenpaiHint(
+  hand: Tile[],
+  discards: Tile[],
+  canRiichi: boolean,
+  selectedTileKey: string | null | undefined,
+): CoachHint {
+  const shantenInfo = explainShanten(0);
+  const safeDiscards = discards.filter((d) => shantenAfterDiscard(hand, d) === 0);
+  const best = pickTenpaiDiscard(safeDiscards.length > 0 ? safeDiscards : discards);
+  const bestDesc = describeTile(best.id);
+  const recommendedKey = `${best.id}-${best.instance}`;
+  const selectedMatches = selectedTileKey === recommendedKey;
+  const hasSelection = !!selectedTileKey;
+
+  let suggestionLead: string;
+  let steps: string[];
+
+  if (!hasSelection) {
+    suggestionLead =
+      'Step 1 — Click this tile in your hand (it glows green when selected):';
+    steps = canRiichi
+      ? [
+          'Step 2 — Press Riichi (リーチ) in the button bar to declare ready and discard (+1 han, costs 1000).',
+          'Or press "Discard selected tile" under your hand to discard without riichi (hidden tenpai).',
+        ]
+      : ['Step 2 — Press "Discard selected tile" under your hand.'];
+  } else if (selectedMatches) {
+    suggestionLead = 'Step 2 — Good choice. That discard keeps you ready to win:';
+    steps = canRiichi
+      ? [
+          'Press Riichi (リーチ) (recommended for beginners), or',
+          'Press "Discard selected tile" to discard without declaring riichi.',
+        ]
+      : ['Press "Discard selected tile" under your hand now.'];
+  } else {
+    suggestionLead =
+      'That selected tile may break your wait — click this tile instead:';
+    steps = canRiichi
+      ? ['Then press Riichi (リーチ) or "Discard selected tile".']
+      : ['Then press "Discard selected tile".'];
+  }
+
+  return {
+    goal: canRiichi
+      ? 'You have 14 tiles and must throw one away. Pick a discard that keeps you ready, then optionally declare riichi.'
+      : 'You have 14 tiles and must throw one away without breaking your ready hand.',
+    shanten: 0,
+    shantenHeadline: canRiichi
+      ? 'Ready to win — choose a discard, then riichi?'
+      : shantenInfo.headline,
+    shantenGoal: shantenInfo.goal,
+    shantenHelp: shantenInfo.termHelp,
+    termSummary: 'What is tenpai?',
+    suggestionLead,
+    suggestedTile: best,
+    suggestedLabel: tileDisplayName(best.id),
+    recommendedTileKey: recommendedKey,
+    steps,
+    rationale: canRiichi
+      ? `Throw away ${bestDesc.name} — you stay tenpai (one tile from winning). Riichi (リーチ) adds +1 han and shows you are ready, but locks your hand.`
+      : `Throw away ${bestDesc.name} — you stay tenpai and keep waiting for your winning tile.`,
+  };
+}
+
+function buildRiichiWaitingHint(
+  state: GameState,
+  discards: Tile[],
+): CoachHint {
+  const onYourTurn = state.currentPlayer === 0 && state.phase === 'discard';
+  const legal = discards;
+  const mustDiscard = legal.length === 1 ? legal[0] : null;
+
+  if (onYourTurn && mustDiscard && !canTsumo(state, 0)) {
+    const key = `${mustDiscard.id}-${mustDiscard.instance}`;
+    return {
+      goal: 'Riichi locks your hand — you can only discard the tile you just drew (unless you win).',
+      shanten: 0,
+      shantenHeadline: 'Riichi active — discard your draw',
+      shantenGoal: 'Select the tile you drew, then discard it. Keep waiting for your winning tile.',
+      shantenHelp:
+        'Riichi does not end the hand. You paid 1000 points and locked your hand. Play continues until you win by Tsumo (self-draw) or Ron (on a discard), or the wall runs out.',
+      termSummary: 'What happens after riichi?',
+      suggestionLead: 'Click this tile (your only legal discard):',
+      suggestedTile: mustDiscard,
+      suggestedLabel: tileDisplayName(mustDiscard.id),
+      recommendedTileKey: key,
+      steps: ['Press "Discard selected tile" — you cannot change your hand anymore.'],
+      rationale:
+        'After riichi, every turn you draw one tile: win with Tsumo if it completes your hand, otherwise discard that same tile.',
+    };
+  }
+
+  if (onYourTurn) {
+    return {
+      goal: 'You are in riichi and ready to win.',
+      shanten: 0,
+      shantenHeadline: 'Riichi active — your turn',
+      shantenGoal: 'If your draw completes your hand, press Tsumo (ツモ). Otherwise discard as allowed.',
+      shantenHelp:
+        'Riichi does not end the hand. The game continues until someone wins or tiles run out. You already paid 1000 and cannot change your hand.',
+      termSummary: 'What happens after riichi?',
+      suggestionLead: 'Check your hand and the action buttons below.',
+      suggestedLabel: 'Waiting to win',
+      rationale: 'Stay tenpai. Winning now scores riichi (+1 han) plus any other yaku.',
+    };
+  }
+
+  return {
+    goal: 'You declared riichi — the hand keeps going until you win or the wall is empty.',
+    shanten: 0,
+    shantenHeadline: 'Riichi declared — waiting…',
+    shantenGoal: 'Opponent\'s turn. If they discard your winning tile, press Ron (ロン).',
+    shantenHelp:
+      'This is normal. Riichi is a declaration that you are ready, not an instant win. Your hand is locked and the +1 han riichi yaku is recorded when you win.',
+    termSummary: 'What happens after riichi?',
+    suggestionLead: 'No action needed right now — watch the opponent.',
+    suggestedLabel: '—',
+    rationale:
+      'You will draw each turn until you win (tsumo), someone discards your tile (ron), or the hand ends in a draw.',
+    steps: [
+      'Your riichi discard is shown sideways in your discard row.',
+      '1000 points moved to the riichi stick on the table.',
+    ],
+  };
+}
+
+function buildTsumoHint(state: GameState): CoachHint {
+  const preview = getWinPreviewContext(state, 0);
+  const winningTile =
+    preview?.winningTile ?? state.drawnTile ?? state.hands[0][state.hands[0].length - 1]!;
+  const yaku = preview ? detectYaku(preview.ctx) : [];
+  const yakuLine = formatYakuListForBeginner(yaku);
+
+  return {
+    goal:
+      'You drew the winning tile — it is highlighted in your hand. Press Tsumo to claim the win.',
+    shanten: -1,
+    shantenHeadline: 'You can win now!',
+    shantenGoal: 'Press Tsumo (ツモ) in the button bar below.',
+    shantenHelp: explainTsumo(),
+    termSummary: 'What is Tsumo?',
+    suggestionLead: 'This tile you just drew completes your hand:',
+    suggestedTile: winningTile,
+    suggestedLabel: tileDisplayName(winningTile.id),
+    rationale: `Your hand qualifies to win. Yaku on this hand: ${yakuLine}.`,
+    steps: ['Press Tsumo (ツモ) in the button bar below.'],
+    extraHelp: [
+      {
+        summary: 'What are yaku and han?',
+        body: `${explainYakuBasics()}\n\n${explainYakuOnThisHand(yaku)}`,
+      },
+    ],
+  };
+}
+
+function buildRonHint(state: GameState): CoachHint {
+  const preview = getWinPreviewContext(state, 0);
+  const tile = preview?.winningTile ?? state.lastDiscard!;
+  const yaku = preview ? detectYaku(preview.ctx) : [];
+  const yakuLine = formatYakuListForBeginner(yaku);
+
+  return {
+    goal: 'The tile the AI just discarded completes your hand!',
+    shanten: -1,
+    shantenHeadline: state.riichi[0] ? 'Riichi win — call Ron!' : 'You can win on this discard!',
+    shantenGoal: 'Press Ron (ロン) in the button bar below.',
+    shantenHelp:
+      'Ron (ロン) means winning on a tile another player discarded. Tsumo is winning on your own draw instead.',
+    termSummary: 'What is Ron?',
+    suggestionLead: 'This discard from the AI completes your hand:',
+    suggestedTile: tile,
+    suggestedLabel: tileDisplayName(tile.id),
+    rationale: `Their ${describeTile(tile.id).name} is your winning tile. Yaku: ${yakuLine}.`,
+    steps: ['Press Ron (ロン) in the button bar below.'],
+    extraHelp: [
+      {
+        summary: 'What are yaku and han?',
+        body: `${explainYakuBasics()}\n\n${explainYakuOnThisHand(yaku)}`,
+      },
+    ],
+  };
+}
+
+export function getCoachHint(
+  state: GameState,
+  selectedTileKey?: string | null,
+): CoachHint {
+  const hand = state.hands[0];
+  const shanten = getShanten(state, 0);
+  const discards = getLegalDiscards(state, 0);
+  const shantenInfo = explainShanten(shanten);
+
+  if (canTsumo(state, 0)) {
+    return buildTsumoHint(state);
+  }
+
+  if (canRon(state, 0)) {
+    return buildRonHint(state);
+  }
+
+  if (state.riichi[0]) {
+    return buildRiichiWaitingHint(state, discards);
+  }
+
+  if (canDeclareRiichi(state, 0)) {
+    return buildTenpaiHint(hand, discards, true, selectedTileKey);
+  }
+
+  if (shanten === 0 && discards.length > 0) {
+    return buildTenpaiHint(hand, discards, false, selectedTileKey);
+  }
+
+  if (discards.length === 0) {
+    return {
+      goal: 'Wait for your turn',
+      shanten,
+      shantenHeadline: shantenInfo.headline,
+      shantenGoal: shantenInfo.goal,
+      shantenHelp: shantenInfo.termHelp,
+      termSummary: 'What is shanten?',
+      suggestionLead: 'No action needed right now.',
+      suggestedLabel: '—',
+      rationale: 'You cannot discard until it is your turn.',
+    };
+  }
+
+  const scored = discards.map((d) => ({
+    tile: d,
+    shanten: shantenAfterDiscard(hand, d),
+  }));
+  scored.sort((a, b) => a.shanten - b.shanten);
+
+  return buildDiscardHint(shanten, scored[0]!, scored[1]);
+}
+
+export { describeTile, explainShanten, tileDisplayName } from './terminology';

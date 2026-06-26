@@ -1,0 +1,65 @@
+{
+  "app": {
+    "title": "Mahjong Learner",
+    "subtitle": "Learn Riichi Mahjong by playing",
+    "newGame": "New Game",
+    "continue": "Continue",
+    "stats": "Stats",
+    "settings": "Settings",
+    "help": "Help",
+    "install": "Install app"
+  },
+  "actions": {
+    "chi": "Chi",
+    "pon": "Pon",
+    "kan": "Kan",
+    "riichi": "Riichi",
+    "ron": "Ron",
+    "tsumo": "Tsumo",
+    "pass": "Pass"
+  },
+  "winds": {
+    "east": "East",
+    "south": "South",
+    "west": "West",
+    "north": "North"
+  },
+  "game": {
+    "yourTurn": "Your turn",
+    "opponentTurn": "Opponent's turn",
+    "learningMode": "Learning mode",
+    "pause": "Pause",
+    "wall": "Wall",
+    "round": "Round",
+    "yourScore": "You",
+    "aiScore": "AI",
+    "scoreHint": "Each player starts at 25,000. Points move between you and the AI when someone wins or declares riichi — a lower score is not a negative balance.",
+    "dora": "Dora",
+    "suggested": "Suggested",
+    "nextHand": "Next hand",
+    "home": "Home"
+  },
+  "coach": {
+    "goal": "Current goal",
+    "shanten": "Shanten",
+    "why": "Why",
+    "alsoConsider": "Also consider"
+  },
+  "settings": {
+    "title": "Settings",
+    "uiLanguage": "UI language",
+    "bilingualLayout": "Bilingual layout",
+    "languageEnglish": "English",
+    "languageJapanese": "Japanese",
+    "languageBilingual": "Bilingual",
+    "layoutInline": "Inline — Ron (ロン)",
+    "layoutStacked": "Stacked — line below",
+    "difficulty": "Difficulty",
+    "learningDefault": "Learning mode default",
+    "redFives": "Red fives (aka dora)",
+    "tileTheme": "Tile theme",
+    "export": "Export backup",
+    "import": "Import backup",
+    "reset": "Reset all data"
+  }
+}

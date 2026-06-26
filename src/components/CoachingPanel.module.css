@@ -1,0 +1,132 @@
+.panel {
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid rgba(129, 199, 132, 0.4);
+  border-radius: 10px;
+  padding: 1rem;
+  color: #e8f5e9;
+  max-height: 100%;
+  overflow-y: auto;
+}
+
+.label {
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #a5d6a7;
+  margin: 0 0 0.5rem;
+}
+
+.goal {
+  margin: 0 0 0.35rem;
+  font-size: 1.05rem;
+  line-height: 1.4;
+}
+
+.progress {
+  margin: 0 0 0.75rem;
+  font-size: 0.9rem;
+  line-height: 1.45;
+  color: #c8e6c9;
+}
+
+.termBox {
+  margin: 0 0 1rem;
+  padding: 0.5rem 0.65rem;
+  background: rgba(0, 0, 0, 0.2);
+  border-radius: 6px;
+  font-size: 0.82rem;
+  line-height: 1.45;
+}
+
+.termBox summary {
+  cursor: pointer;
+  color: #a5d6a7;
+  font-weight: 600;
+}
+
+.termBox p {
+  margin: 0.5rem 0 0;
+  white-space: pre-line;
+}
+
+.actionBlock {
+  margin: 0 0 0.75rem;
+  padding: 0.75rem;
+  background: rgba(46, 125, 82, 0.25);
+  border-radius: 8px;
+  border: 1px solid rgba(129, 199, 132, 0.35);
+}
+
+.suggestionLead {
+  margin: 0 0 0.65rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.steps {
+  margin: 0.75rem 0 0;
+  padding-left: 1.2rem;
+  font-size: 0.88rem;
+  line-height: 1.5;
+  color: #e8f5e9;
+}
+
+.steps li + li {
+  margin-top: 0.35rem;
+}
+
+.suggestion {
+  margin: 0;
+  font-weight: 600;
+}
+
+.tileSuggestion {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.tileCaption {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  font-size: 0.85rem;
+  line-height: 1.35;
+}
+
+.tileCaption strong {
+  font-size: 0.95rem;
+  color: #fff;
+}
+
+.tileCaption span {
+  color: #a5d6a7;
+}
+
+.japanese {
+  font-size: 0.8rem;
+  opacity: 0.9;
+}
+
+.rationale,
+.alt {
+  margin: 0.5rem 0 0;
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
+
+.alt {
+  padding-top: 0.75rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.altLead {
+  margin: 0 0 0.5rem;
+  font-size: 0.85rem;
+}
+
+@media (max-width: 768px) {
+  .panel {
+    border-radius: 10px 10px 0 0;
+  }
+}

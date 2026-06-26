@@ -1,0 +1,11 @@
+.stacked {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1.1;
+}
+
+.ja {
+  font-size: 0.85em;
+  opacity: 0.9;
+}

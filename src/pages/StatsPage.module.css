@@ -1,0 +1,43 @@
+.page {
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 1.5rem 1.25rem;
+}
+
+.back {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: #a5d6a7;
+  text-decoration: none;
+  margin-bottom: 1rem;
+}
+
+h1 {
+  color: #e8f5e9;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
+}
+
+.grid div {
+  background: rgba(0, 0, 0, 0.25);
+  padding: 1rem;
+  border-radius: 8px;
+}
+
+dt {
+  font-size: 0.8rem;
+  color: #a5d6a7;
+  margin-bottom: 0.25rem;
+}
+
+dd {
+  margin: 0;
+  font-size: 1.5rem;
+  color: #e8f5e9;
+  font-weight: 600;
+}
