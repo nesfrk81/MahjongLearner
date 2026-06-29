@@ -2,6 +2,7 @@ import type { GameState, Difficulty } from '@/engine/game';
 import { getLegalDiscards, getShanten } from '@/engine/game';
 import type { Tile, TileId } from '@/engine/tiles';
 import { rankDiscards } from '@/coach/discardRanking';
+import { buildTargetHandView, type TargetHandView } from '@/coach/handPlan';
 
 function aiSeenTiles(state: GameState): TileId[] {
   return [
@@ -34,6 +35,45 @@ export function pickAiDiscard(state: GameState, difficulty: Difficulty): Tile {
   }
 
   return ranked[0]!.tile;
+}
+
+export interface AiInsight {
+  shanten: number;
+  /** What the AI would throw next, set only while it is holding a 14th tile. */
+  intendedDiscard: { tile: Tile; reason: string } | null;
+  /** Example finished hand the AI is steering toward. */
+  target: TargetHandView | null;
+}
+
+/**
+ * A learning-aid read of the AI's current plan: how far it is from ready, what
+ * it would discard if acting now, and an example hand it is building toward.
+ */
+export function computeAiInsight(state: GameState): AiInsight {
+  const hand = state.hands[1];
+  const shanten = getShanten(state, 1);
+
+  let baseIds = hand.map((t) => t.id);
+  let intendedDiscard: AiInsight['intendedDiscard'] = null;
+
+  const legal = getLegalDiscards(state, 1);
+  if (legal.length > 0) {
+    const ranked = rankDiscards(hand, legal, state.doraIndicators, shanten, aiSeenTiles(state));
+    const best = ranked[0];
+    if (best) {
+      intendedDiscard = { tile: best.tile, reason: best.impact };
+      baseIds = hand
+        .filter((t) => !(t.id === best.tile.id && t.instance === best.tile.instance))
+        .map((t) => t.id);
+    }
+  }
+
+  const target =
+    baseIds.length % 3 === 1
+      ? buildTargetHandView(baseIds, state.roundWind, state.seatWind[1])
+      : null;
+
+  return { shanten, intendedDiscard, target };
 }
 
 function tileKey(tile: Tile): string {

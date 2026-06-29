@@ -16,6 +16,8 @@ export interface UserSettings {
   soundEnabled: boolean;
   uiLanguage: UiLanguage;
   bilingualLayout: BilingualLayout;
+  /** Learning aid: reveal the AI's concealed hand and its current reasoning. */
+  revealAiHand: boolean;
 }
 
 export interface UserStats {
@@ -58,6 +60,7 @@ const defaultSettings: UserSettings = {
   soundEnabled: false,
   uiLanguage: 'bilingual',
   bilingualLayout: 'inline',
+  revealAiHand: false,
 };
 
 export const useSettingsStore = create<SettingsStore>()(

@@ -93,6 +93,15 @@ export function SettingsPage() {
         {getLabel('settings.redFives').english}
       </label>
 
+      <label className={styles.toggle}>
+        <input
+          type="checkbox"
+          checked={settings.revealAiHand}
+          onChange={(e) => settings.set('revealAiHand', e.target.checked)}
+        />
+        Reveal AI hand (learning aid)
+      </label>
+
       <label className={styles.field}>
         {getLabel('settings.tileTheme').english}
         <select

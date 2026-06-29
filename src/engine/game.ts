@@ -188,6 +188,10 @@ export function getLegalDiscards(state: GameState, player: PlayerIndex): Tile[] 
 
 export function canWinOnTile(state: GameState, player: PlayerIndex, tile: Tile): boolean {
   const handIds = getHandTileIds(state, player);
+  // The completing tile must be added to a 13-tile (3n+1) concealed hand. If the
+  // player is already holding a drawn 14th tile, a ron is not possible — without
+  // this guard the shanten parser would drop the extra tile and report a win.
+  if (handIds.length % 3 !== 1) return false;
   const testIds = [...handIds, tile.id];
   if (!isWinningHand(testIds)) return false;
 
@@ -207,6 +211,9 @@ export function canTsumo(state: GameState, player: PlayerIndex): boolean {
 }
 
 export function canRon(state: GameState, player: PlayerIndex): boolean {
+  // Ron only happens in the call window on an opponent's discard, never on your
+  // own turn (that would be a tsumo).
+  if (state.phase !== 'call') return false;
   if (!state.lastDiscard || state.lastDiscardPlayer === player) return false;
   if (isFuriten(state, player)) return false;
   return canWinOnTile(state, player, state.lastDiscard);
@@ -421,4 +428,15 @@ function cloneState(state: GameState): GameState {
 
 export function wallRemaining(state: GameState): number {
   return state.wall.length;
+}
+
+/** The match ends when either player is bankrupt (score below zero). */
+export function isMatchOver(state: GameState): boolean {
+  return state.scores.some((s) => s < 0);
+}
+
+/** Winner of the match once it is over, or null while play continues. */
+export function matchWinner(state: GameState): PlayerIndex | null {
+  if (!isMatchOver(state)) return null;
+  return state.scores[0] >= state.scores[1] ? 0 : 1;
 }

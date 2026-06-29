@@ -1,6 +1,7 @@
 import type { CoachHint } from '@/coach';
 import { describeTile } from '@/coach';
 import { Tile } from '@/components/Tile';
+import { TargetHand } from '@/components/TargetHand';
 import styles from './CoachingPanel.module.css';
 
 interface Props {
@@ -74,6 +75,8 @@ export function CoachingPanel({ hint, visible, tileTheme = 'regular' }: Props) {
         <strong>Why: </strong>
         {hint.rationale}
       </p>
+
+      {hint.targetHand && <TargetHand view={hint.targetHand} tileTheme={tileTheme} />}
     </aside>
   );
 }

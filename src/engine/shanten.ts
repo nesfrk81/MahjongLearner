@@ -132,4 +132,13 @@ export function isWinningHand(tileIds: TileId[]): boolean {
   return calculateShanten(tileIds) === -1;
 }
 
+/**
+ * Shanten toward a standard 4-melds-plus-pair hand only (ignores chiitoitsu and
+ * kokushi). Useful for steering coaching toward sequence/triplet hands rather
+ * than drifting into a seven-pairs shape that keeps the same overall shanten.
+ */
+export function standardFormShanten(tileIds: TileId[]): number {
+  return standardShanten(tilesToCounts(tileIds));
+}
+
 export { indexToKind };

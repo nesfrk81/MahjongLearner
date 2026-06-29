@@ -24,6 +24,8 @@ import {
   rankTenpaiDiscards,
   type RankedDiscard,
 } from './discardRanking';
+import { buildTargetHandView, type TargetHandView } from './handPlan';
+import { calculateShanten } from '@/engine/shanten';
 
 export interface DiscardAlternative {
   tile: Tile;
@@ -48,11 +50,30 @@ export interface CoachHint {
   steps?: string[];
   /** Primary + alternative discards, shown under the player's hand */
   discardSuggestions?: DiscardAlternative[];
+  /** Example finished hand the recommended discard is steering toward */
+  targetHand?: TargetHandView;
   /** Optional collapsible glossary entries */
   extraHelp?: { summary: string; body: string }[];
 }
 
 const MAX_ALTERNATIVES = 3;
+/** Beyond this distance an example finishing line is too speculative to be useful. */
+const MAX_TARGET_SHANTEN = 4;
+
+/**
+ * Builds the "aiming for" example hand from the tiles that remain after the
+ * recommended discard. Skipped when the hand is too far from a win.
+ */
+function buildTargetForHand(handIds: TileId[], state: GameState): TargetHandView | undefined {
+  if (calculateShanten(handIds) > MAX_TARGET_SHANTEN) return undefined;
+  return buildTargetHandView(handIds, state.roundWind, state.seatWind[0]) ?? undefined;
+}
+
+function handAfterDiscard(hand: Tile[], discard: Tile): TileId[] {
+  return hand
+    .filter((t) => !(t.id === discard.id && t.instance === discard.instance))
+    .map((t) => t.id);
+}
 
 /** Tiles the player can see elsewhere, used to gauge how many waits remain live. */
 function collectSeenTiles(state: GameState): TileId[] {
@@ -204,9 +225,12 @@ function buildDiscardHint(
   best: RankedDiscard,
   ranked: RankedDiscard[],
   selectedTileKey: string | null | undefined,
+  hand: Tile[],
+  state: GameState,
 ): CoachHint {
   const shantenInfo = explainShanten(shanten);
   const discardSuggestions = buildDiscardSuggestions(ranked);
+  const targetHand = buildTargetForHand(handAfterDiscard(hand, best.tile), state);
   const primaryRationale = buildPrimaryDiscardRationale(
     shanten,
     best,
@@ -233,6 +257,7 @@ function buildDiscardHint(
     rationale,
     recommendedTileKey: best.tileKey,
     discardSuggestions,
+    targetHand,
     steps,
   };
 }
@@ -244,12 +269,14 @@ function buildTenpaiHint(
   selectedTileKey: string | null | undefined,
   doraIndicators: GameState['doraIndicators'],
   seen: TileId[],
+  state: GameState,
 ): CoachHint {
   const shantenInfo = explainShanten(0);
   const ranked = rankTenpaiDiscards(hand, discards, doraIndicators, seen);
   const best = ranked[0]!;
   const recommendedKey = best.tileKey;
   const discardSuggestions = buildDiscardSuggestions(ranked);
+  const targetHand = buildTargetForHand(handAfterDiscard(hand, best.tile), state);
   const primaryRationale = buildPrimaryDiscardRationale(0, best, true, canRiichi);
   const { suggestionLead, steps, rationale } = buildDiscardSelectionCopy(
     discardSuggestions,
@@ -274,6 +301,7 @@ function buildTenpaiHint(
     suggestedLabel: tileDisplayName(best.tile.id),
     recommendedTileKey: recommendedKey,
     discardSuggestions,
+    targetHand,
     steps,
     rationale,
   };
@@ -425,11 +453,11 @@ export function getCoachHint(
   }
 
   if (canDeclareRiichi(state, 0)) {
-    return buildTenpaiHint(hand, discards, true, selectedTileKey, state.doraIndicators, seen);
+    return buildTenpaiHint(hand, discards, true, selectedTileKey, state.doraIndicators, seen, state);
   }
 
   if (shanten === 0 && discards.length > 0) {
-    return buildTenpaiHint(hand, discards, false, selectedTileKey, state.doraIndicators, seen);
+    return buildTenpaiHint(hand, discards, false, selectedTileKey, state.doraIndicators, seen, state);
   }
 
   if (discards.length === 0) {
@@ -447,7 +475,7 @@ export function getCoachHint(
   }
 
   const ranked = rankDiscards(hand, discards, state.doraIndicators, shanten, seen);
-  return buildDiscardHint(shanten, ranked[0]!, ranked, selectedTileKey);
+  return buildDiscardHint(shanten, ranked[0]!, ranked, selectedTileKey, hand, state);
 }
 
 export { describeTile, explainShanten, tileDisplayName } from './terminology';

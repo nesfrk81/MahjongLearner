@@ -1,7 +1,7 @@
 import type { Tile, TileId } from '@/engine/tiles';
 import { isTerminalOrHonor } from '@/engine/tiles';
 import { doraFromIndicator } from '@/engine/dora';
-import { calculateShanten } from '@/engine/shanten';
+import { calculateShanten, standardFormShanten } from '@/engine/shanten';
 import { countUkeire } from '@/engine/ukeire';
 import { describeTile, tileDisplayName } from './terminology';
 
@@ -26,18 +26,23 @@ function shantenAfterDiscard(hand: Tile[], discard: Tile): number {
 function sortKey(
   shantenAfter: number,
   ukeireTiles: number,
+  standardShantenAfter: number,
   isDora: boolean,
   isTerminal: boolean,
   atTenpai: boolean,
 ): number {
-  // Lower is better. Shanten dominates, then keeping dora, then acceptance width.
-  let key = shantenAfter * 10_000_000;
-  if (isDora) key += 50_000;
-  key -= ukeireTiles * 100; // wider acceptance / wait ranks higher
+  // Lower is better. Priority: get closer to winning, keep the widest acceptance,
+  // favour a real (standard) hand shape over drifting into seven pairs, and only
+  // then prefer holding onto dora. Efficiency must beat dora retention so we never
+  // recommend breaking a sequence just to keep an isolated bonus tile.
+  let key = shantenAfter * 1_000_000;
+  key -= ukeireTiles * 1_000;
+  key += standardShantenAfter * 100;
+  if (isDora) key += 20;
   if (atTenpai) {
-    if (!isTerminal) key += 200; // at tenpai, prefer pitching safer terminals/honors
+    if (!isTerminal) key += 5; // at tenpai, nudge toward pitching safer terminals/honors
   } else if (isTerminal) {
-    key += 100;
+    key += 2;
   }
   return key;
 }
@@ -104,6 +109,7 @@ export function rankDiscards(
   const ranked = discards.map((tile) => {
     const remaining = remainingAfterDiscard(hand, tile);
     const shantenAfter = calculateShanten(remaining);
+    const standardShantenAfter = standardFormShanten(remaining);
     const ukeire = countUkeire(remaining, [...seen, tile.id]);
     const isDora = isDoraTile(tile.id, doraIds);
     const isTerminal = isTerminalOrHonor(tile.id);
@@ -116,7 +122,14 @@ export function rankDiscards(
       ukeireTiles: ukeire.tiles,
       ukeireKinds: ukeire.kinds,
       isDora,
-      sortKey: sortKey(shantenAfter, ukeire.tiles, isDora, isTerminal, atTenpai || shantenAfter === 0),
+      sortKey: sortKey(
+        shantenAfter,
+        ukeire.tiles,
+        standardShantenAfter,
+        isDora,
+        isTerminal,
+        atTenpai || shantenAfter === 0,
+      ),
       impact: explainDiscardImpact(currentShanten, shantenAfter, name, isDora, ukeire.tiles),
     };
   });

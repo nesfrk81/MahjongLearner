@@ -96,6 +96,25 @@
   gap: 4px;
 }
 
+.aiInsight {
+  margin: 0.5rem 0;
+  padding: 0.5rem 0.65rem;
+  background: rgba(100, 181, 246, 0.1);
+  border: 1px solid rgba(100, 181, 246, 0.3);
+  border-radius: 8px;
+}
+
+.aiInsightLine {
+  margin: 0;
+  font-size: 0.8rem;
+  line-height: 1.5;
+  color: #cfd8dc;
+}
+
+.aiInsightLine strong {
+  color: #fff;
+}
+
 .center {
   display: flex;
   flex-direction: column;

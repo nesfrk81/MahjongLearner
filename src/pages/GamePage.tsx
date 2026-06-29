@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { Link } from 'react-router-dom';
-import { GraduationCap, Home } from 'lucide-react';
+import { Eye, EyeOff, GraduationCap, Home } from 'lucide-react';
 import {
   canDeclareRiichi,
   canRon,
@@ -8,6 +8,8 @@ import {
   declareRiichi,
   discardTile,
   getLegalDiscards,
+  isMatchOver,
+  matchWinner,
   passCall,
   startNextHand,
   wallRemaining,
@@ -16,12 +18,13 @@ import {
   type GameState,
 } from '@/engine/game';
 import { getPlayerHanSnapshot } from '@/engine/hanSnapshot';
-import { aiDelayMs, pickAiDiscard, tileKey } from '@/ai';
+import { aiDelayMs, computeAiInsight, pickAiDiscard, tileKey } from '@/ai';
 import { getCoachHint } from '@/coach';
 import { Tile } from '@/components/Tile';
 import { ActionBar } from '@/components/ActionBar';
 import { CoachingPanel } from '@/components/CoachingPanel';
 import { DiscardRecommendations } from '@/components/DiscardRecommendations';
+import { TargetHand } from '@/components/TargetHand';
 import { HanBar } from '@/components/HanBar';
 import { TableInfo } from '@/components/TableInfo';
 import { useGameStore, useSettingsStore, useStatsStore, isPlayableGameState } from '@/store';
@@ -68,6 +71,11 @@ export function GamePage() {
     [game],
   );
 
+  const aiInsight = useMemo(
+    () => (game && settings.revealAiHand ? computeAiInsight(game) : null),
+    [game, settings.revealAiHand],
+  );
+
   const legalDiscardKeys = useMemo(() => {
     if (!game || !game.riichi[0] || game.currentPlayer !== 0) return null;
     return new Set(getLegalDiscards(game, 0).map(tileKey));
@@ -91,8 +99,14 @@ export function GamePage() {
       }
 
       if (next.phase === 'call' && next.currentPlayer === 1 && canRon(next, 1)) {
-        // AI ron if advanced, skip beginner most of the time
-        if (resolvedDifficulty === 'advanced' || Math.random() > 0.7) {
+        // AI almost always takes a winning ron; weaker tiers miss it occasionally.
+        const ronChance =
+          resolvedDifficulty === 'advanced'
+            ? 1
+            : resolvedDifficulty === 'intermediate'
+              ? 0.9
+              : 0.6;
+        if (Math.random() < ronChance) {
           next = winRon(next, 1);
           setGame(next);
           aiRunning.current = false;
@@ -256,6 +270,15 @@ export function GamePage() {
           >
             <GraduationCap size={18} />
           </button>
+          <button
+            type="button"
+            className={`${styles.iconBtn} ${settings.revealAiHand ? styles.active : ''}`}
+            onClick={() => settings.set('revealAiHand', !settings.revealAiHand)}
+            title="Reveal AI hand (learning aid)"
+            aria-pressed={settings.revealAiHand}
+          >
+            {settings.revealAiHand ? <Eye size={18} /> : <EyeOff size={18} />}
+          </button>
           <Link to="/" className={styles.iconBtn}>
             <Home size={18} />
           </Link>
@@ -277,11 +300,39 @@ export function GamePage() {
       <section className={styles.opponent}>
         <p className={styles.label}>AI · {g.discards[1].length} discards</p>
         <div className={styles.concealed}>
-          {g.hands[1].length > 0 &&
-            Array.from({ length: g.hands[1].length }, (_, i) => (
-              <Tile key={i} tile={g.hands[1][0]!} faceDown small />
-            ))}
+          {settings.revealAiHand
+            ? g.hands[1].map((t, i) => (
+                <Tile key={`${tileKey(t)}-${i}`} tile={t} theme={settings.tileTheme} small displayOnly />
+              ))
+            : g.hands[1].length > 0 &&
+              Array.from({ length: g.hands[1].length }, (_, i) => (
+                <Tile key={i} tile={g.hands[1][0]!} faceDown small />
+              ))}
         </div>
+        {settings.revealAiHand && aiInsight && g.phase !== 'ended' && (
+          <div className={styles.aiInsight}>
+            <p className={styles.aiInsightLine}>
+              <strong>AI read:</strong>{' '}
+              {aiInsight.shanten <= 0
+                ? 'ready to win (tenpai).'
+                : `${aiInsight.shanten} away from ready (shanten ${aiInsight.shanten}).`}
+              {aiInsight.intendedDiscard && (
+                <>
+                  {' '}
+                  Would discard <strong>{aiInsight.intendedDiscard.tile.id}</strong> —{' '}
+                  {aiInsight.intendedDiscard.reason}
+                </>
+              )}
+            </p>
+            {aiInsight.target && (
+              <TargetHand
+                view={aiInsight.target}
+                tileTheme={settings.tileTheme}
+                heading="AI is aiming for (example)"
+              />
+            )}
+          </div>
+        )}
         <div className={styles.river}>
           {g.discards[1].map((t) => (
             <Tile
@@ -303,15 +354,33 @@ export function GamePage() {
         {g.handResult && (
           <div className={styles.result}>
             <p>{g.handResult.summary}</p>
-            <button
-              type="button"
-              className={styles.nextBtn}
-              onClick={() =>
-                setGame(startNextHand(g, { redFives: settings.redFivesEnabled }))
-              }
-            >
-              {getLabel('game.nextHand').english}
-            </button>
+            {isMatchOver(g) ? (
+              <>
+                <p>
+                  <strong>
+                    {matchWinner(g) === 0 ? 'You win the match!' : 'The AI wins the match.'}
+                  </strong>{' '}
+                  {matchWinner(g) === 0 ? 'AI' : 'You'} dropped below zero points.
+                </p>
+                <button
+                  type="button"
+                  className={styles.nextBtn}
+                  onClick={() => newGame(settings.redFivesEnabled)}
+                >
+                  New game
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                className={styles.nextBtn}
+                onClick={() =>
+                  setGame(startNextHand(g, { redFives: settings.redFivesEnabled }))
+                }
+              >
+                {getLabel('game.nextHand').english}
+              </button>
+            )}
           </div>
         )}
       </section>
